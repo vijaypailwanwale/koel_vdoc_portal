@@ -58,9 +58,6 @@ jobs:
         working-directory: frontend
         run: npm install --no-audit --no-fund && npm run build
 
-      - name: Setup Pages
-        uses: actions/setup-pages@v4
-
       - name: Upload Pages Artifact
         uses: actions/upload-pages-artifact@v3
         with:
