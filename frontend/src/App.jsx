@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 
+// Set VITE_API_BASE_URL in your hosting environment (e.g., https://your-backend.example.com)
 const API_BASE = (import.meta.env?.VITE_API_BASE_URL || "").replace(/\/+$/, "");
 
 function pickCol(headers, candidates, fallback = null) {
@@ -209,4 +210,251 @@ export default function App() {
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
-          <table className="min
+          <table className="min-w-full divide-y divide-slate-200">
+            <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+              <tr>
+                <th className="px-5 py-3 text-left">Document Details</th>
+                {role === "Contracts" && <th className="px-5 py-3 text-left">Group</th>}
+                <th className="px-5 py-3 text-left">Contracts Remarks / Info</th>
+                <th className="px-5 py-3 text-left">Status</th>
+                <th className="px-5 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 text-sm">
+              {loading ? (
+                <tr><td colSpan={role === "Contracts" ? 5 : 4} className="px-5 py-8 text-center text-slate-500">Loading documents...</td></tr>
+              ) : visibleRows.length === 0 ? (
+                <tr><td colSpan={role === "Contracts" ? 5 : 4} className="px-5 py-8 text-center text-slate-500">No documents found.</td></tr>
+              ) : (
+                visibleRows.map((doc) => {
+                  const dNo = doc[docNoCol] || "";
+                  const dName = doc[docNameCol] || "";
+                  const grp = groupCol ? doc[groupCol] : "";
+                  const rmks = remarksCol ? (doc[remarksCol] || "No remarks provided.") : "No remarks provided.";
+                  const stVal = statusCol ? (doc[statusCol] || "Pending Internal Review") : "Pending Internal Review";
+                  const vdoc = vdocCol ? doc[vdocCol] : "";
+
+                  return (
+                    <tr key={`${dNo}_${doc._sheetRow}`} className="hover:bg-slate-50">
+                      <td className="px-5 py-3.5">
+                        <div className="font-bold text-blue-600">{dNo}</div>
+                        <div className="text-slate-700 font-medium">{dName}</div>
+                        {vdoc && <div className="text-xs text-slate-400">V-Doc: {vdoc}</div>}
+                      </td>
+                      {role === "Contracts" && (
+                        <td className="px-5 py-3.5">
+                          <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 text-xs font-semibold">{grp || "Unassigned"}</span>
+                        </td>
+                      )}
+                      <td className="px-5 py-3.5 max-w-xs">
+                        <div className="bg-amber-50 border border-amber-200 text-amber-950 rounded-md p-2 text-xs max-h-20 overflow-y-auto">{rmks}</div>
+                      </td>
+                      <td className="px-5 py-3.5 whitespace-nowrap">
+                        <StatusBadge status={stVal} />
+                      </td>
+                      <td className="px-5 py-3.5 whitespace-nowrap text-right space-x-2">
+                        {role !== "Contracts" && stVal.toLowerCase().includes("pending internal review") && (
+                          <button
+                            onClick={() => { setActiveDoc(doc); setInternalNotes(""); setFile(null); setModalType("UPLOAD_REV"); }}
+                            className="px-3 py-1.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 text-xs font-semibold"
+                          >
+                            Upload Rev
+                          </button>
+                        )}
+                        {role === "Contracts" && stVal.toLowerCase().includes("revised") && (
+                          <button
+                            onClick={() => { setActiveDoc(doc); setVdocNo(vdoc || ""); setModalType("MARK_SUBMITTED"); }}
+                            className="px-3 py-1.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 text-xs font-semibold"
+                          >
+                            Submitted
+                          </button>
+                        )}
+                        <button
+                          onClick={() => { setActiveDoc(doc); setModalType("DETAILS"); }}
+                          className="px-3 py-1.5 rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs font-semibold"
+                        >
+                          Details
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </main>
+
+      {modalType === "LOG_RESPONSE" && (
+        <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-xl max-w-lg w-full p-6 shadow-xl space-y-4">
+            <h3 className="text-lg font-bold">Log Client Response (NPCIL)</h3>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Document No.</label>
+              <select value={activeDoc?.[docNoCol] || ""} onChange={(e) => setActiveDoc(rows.find((r) => r[docNoCol] === e.target.value))} className="w-full border rounded-lg p-2 text-sm bg-white">
+                {rows.map((r) => <option key={`${r[docNoCol]}_${r._sheetRow}`} value={r[docNoCol]}>{r[docNoCol]} — {r[docNameCol]}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Target Group</label>
+              <select value={targetGroup} onChange={(e) => setTargetGroup(e.target.value)} className="w-full border rounded-lg p-2 text-sm bg-white">
+                <option>Engineering</option>
+                <option>SCM</option>
+                <option>QA</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Remarks / Action Items</label>
+              <textarea rows={3} value={remarks} onChange={(e) => setRemarks(e.target.value)} className="w-full border rounded-lg p-2 text-sm bg-amber-50" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">NPCIL Commented File (optional)</label>
+              <input type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="text-xs" />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button onClick={() => setModalType(null)} className="px-4 py-2 border rounded-lg text-sm">Cancel</button>
+              <button
+                onClick={async () => {
+                  try {
+                    setErrorMsg("");
+                    const fd = new FormData();
+                    fd.append("docNo", activeDoc[docNoCol]);
+                    fd.append("targetGroup", targetGroup);
+                    fd.append("remarks", remarks);
+                    fd.append("expectedGroup", groupCol ? activeDoc[groupCol] : "");
+                    fd.append("expectedStatus", statusCol ? activeDoc[statusCol] : "");
+                    fd.append("expectedRemarks", remarksCol ? activeDoc[remarksCol] : "");
+                    if (file) fd.append("file", file);
+                    await apiFetch("/api/docs/client-response", { method: "POST", body: fd });
+                    setModalType(null);
+                    setNoticeMsg(`Logged response for ${activeDoc[docNoCol]} -> ${targetGroup}`);
+                    await loadPortalData();
+                  } catch (err) {
+                    setErrorMsg(err.message);
+                  }
+                }}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold"
+              >
+                Log & Notify Team
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {modalType === "UPLOAD_REV" && activeDoc && (
+        <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-xl max-w-lg w-full p-6 shadow-xl space-y-4">
+            <h3 className="text-lg font-bold">Upload Revision — {activeDoc[docNoCol]}</h3>
+            <div className="bg-amber-50 border-l-4 border-amber-500 p-3 rounded text-xs text-amber-950">{remarksCol ? activeDoc[remarksCol] : "No remarks."}</div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Internal Notes</label>
+              <textarea rows={2} value={internalNotes} onChange={(e) => setInternalNotes(e.target.value)} className="w-full border rounded-lg p-2 text-sm" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Revised File</label>
+              <input type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} className="text-xs" />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button onClick={() => setModalType(null)} className="px-4 py-2 border rounded-lg text-sm">Cancel</button>
+              <button
+                onClick={async () => {
+                  try {
+                    setErrorMsg("");
+                    const fd = new FormData();
+                    fd.append("docNo", activeDoc[docNoCol]);
+                    fd.append("sheetRow", String(activeDoc._sheetRow));
+                    fd.append("internalNotes", internalNotes);
+                    fd.append("expectedGroup", groupCol ? activeDoc[groupCol] : "");
+                    fd.append("expectedStatus", statusCol ? activeDoc[statusCol] : "");
+                    if (file) fd.append("file", file);
+                    await apiFetch("/api/docs/revision", { method: "POST", body: fd });
+                    setModalType(null);
+                    setNoticeMsg(`Revision submitted for ${activeDoc[docNoCol]} -> Contracts`);
+                    await loadPortalData();
+                  } catch (err) {
+                    setErrorMsg(err.message);
+                  }
+                }}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold"
+              >
+                Submit Revision
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {modalType === "MARK_SUBMITTED" && activeDoc && (
+        <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <h3 className="text-lg font-bold">Mark Submitted — {activeDoc[docNoCol]}</h3>
+            <div>
+              <label className="block text-xs font-semibold mb-1">NPCIL V-Doc Number</label>
+              <input type="text" value={vdocNo} onChange={(e) => setVdocNo(e.target.value)} placeholder="VDOC-2026-102" className="w-full border rounded-lg p-2 text-sm" />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button onClick={() => setModalType(null)} className="px-4 py-2 border rounded-lg text-sm">Cancel</button>
+              <button
+                onClick={async () => {
+                  try {
+                    setErrorMsg("");
+                    await apiFetch("/api/docs/submit", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        docNo: activeDoc[docNoCol],
+                        sheetRow: activeDoc._sheetRow,
+                        vdocNo,
+                        expectedStatus: statusCol ? activeDoc[statusCol] : "",
+                        expectedVdoc: vdocCol ? activeDoc[vdocCol] : "",
+                      }),
+                    });
+                    setModalType(null);
+                    setNoticeMsg(`Marked ${activeDoc[docNoCol]} as Submitted to Client.`);
+                    await loadPortalData();
+                  } catch (err) {
+                    setErrorMsg(err.message);
+                  }
+                }}
+                className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold"
+              >
+                Confirm Submission
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {modalType === "DETAILS" && activeDoc && (
+        <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-xl max-w-2xl w-full p-6 shadow-xl space-y-4 max-h-[85vh] overflow-y-auto">
+            <div className="flex justify-between items-start">
+              <div>
+                <h3 className="text-lg font-bold">{activeDoc[docNoCol]} — {activeDoc[docNameCol]}</h3>
+                <p className="text-xs text-slate-500">Group: {groupCol ? activeDoc[groupCol] : "N/A"}</p>
+              </div>
+              <button onClick={() => setModalType(null)} className="text-sm text-slate-500 hover:text-slate-800">Close</button>
+            </div>
+            <div className="bg-amber-50 border-l-4 border-amber-500 p-3 rounded text-xs text-amber-950">
+              <strong>Latest Remarks:</strong><br />{remarksCol ? (activeDoc[remarksCol] || "No remarks.") : "No remarks."}
+            </div>
+            <div>
+              <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">Activity Log History</h4>
+              <div className="space-y-2 text-xs">
+                {logs.slice(1).filter((r) => String(r[1] || "") === String(activeDoc[docNoCol] || "")).reverse().map((entry, idx) => (
+                  <div key={idx} className="border border-slate-200 rounded-lg p-2.5 bg-slate-50">
+                    <div className="font-semibold text-slate-800">{entry[6] || "Activity"} — <span className="text-slate-500 font-normal">{entry[0]}</span></div>
+                    <div className="text-slate-600 mt-0.5">By: {entry[4]} → To: {entry[5]}</div>
+                    {entry[7] && <div className="text-slate-700 mt-1">Notes: {entry[7]}</div>}
+                    {entry[10] && <a href={entry[10]} target="_blank" rel="noreferrer" className="text-blue-600 underline mt-1 inline-block">Open Drive File ({entry[9] || "Link"})</a>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
